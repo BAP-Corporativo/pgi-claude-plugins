@@ -5,7 +5,7 @@ contexto en `united-platform/docs/decisions/0002-marketplace-plugins.md`.
 
 | Plugin | Versión | Mantenedor | Qué trae |
 |---|---|---|---|
-| [`pgi-flutter`](plugins/pgi-flutter) | 1.1.0 | Joel Anaya | Convenciones de las apps Flutter |
+| [`pgi-flutter`](plugins/pgi-flutter) | 1.2.0 | Joel Anaya | Convenciones de las apps Flutter |
 | [`pgi-cerebro`](plugins/pgi-cerebro) | 0.6.0 | BAP-Corporativo | Skills del repo cerebro de cada proyecto |
 | `pgi-api` | — | IT-BAP | Pendiente: skills `pgi-*` del backend |
 
@@ -35,6 +35,14 @@ Cada skill funciona sola. `figma-hu-to-flutter` es la única que orquesta a las 
 
 Las skills no tienen valores de proyecto fijos: leen la tabla **Project variables** del
 `CLAUDE.md` de cada repo, o los descubren con `pubspec.yaml` y `lib/main_*_*.dart`.
+
+La URL del API por flavor llega de una de dos formas, y las skills (`flutter-build-release`,
+`flutter-patrol-flows`, `flutter-add-flavor`, `flutter-api-endpoint`) detectan cuál usa el repo:
+
+| Modo | Se detecta por | Ejemplo |
+|---|---|---|
+| dart-define | `env/<flavor>.json` (no versionado) o `String.fromEnvironment('BASE_URL')`; se pasa con `--dart-define-from-file=env/<flavor>.json` | UNITED |
+| dotenv | `.env` en los `assets:` de `pubspec.yaml`, leído con `flutter_dotenv` | FinsofApp |
 
 Prompt de ejemplo para un flujo completo:
 
