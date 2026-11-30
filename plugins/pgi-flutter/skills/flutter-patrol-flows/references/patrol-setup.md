@@ -114,4 +114,10 @@ patrol_test/_scratch/
 
 ## 6. CLAUDE.md
 
-Add the **Test variables** table (see SKILL.md Step 0) and the run command to the project's `CLAUDE.md`.
+Add the **Test variables** table (see SKILL.md Step 0) and the run command to the project's `CLAUDE.md`. In dart-define projects (`env/<flavor>.json`) the command passes both files; in dotenv projects, only `test_env.json`:
+
+```bash
+patrol test -t patrol_test/flows/<flow>_test.dart --flavor <project>Dev \
+  --dart-define-from-file=env/dev.json \
+  --dart-define-from-file=patrol_test/test_env.json --show-flutter-logs
+```

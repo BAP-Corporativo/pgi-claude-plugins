@@ -9,6 +9,8 @@
 #
 # Patrol en iOS puede quedarse colgado después de una prueba fallida: el script
 # lo detiene en cuanto aparece el resumen final o al llegar al tope.
+# Pasa env/<flavor>.json (si existe) y patrol_test/test_env.json con
+# --dart-define-from-file; en proyectos dart-define sin env/<flavor>.json sale con 3.
 # Salida: 0 todo verde, 1 alguna falla, 2 tope de tiempo, 3 error de uso.
 # Se corre desde la raíz del proyecto Flutter.
 
@@ -36,7 +38,19 @@ if [[ -d "${ANDROID_HOME:-$HOME/Library/Android/sdk}/platform-tools" ]]; then
   export PATH="$ANDROID_HOME/platform-tools:$PATH"
 fi
 
-args=(test --flavor "$flavor_id" --dart-define-from-file=patrol_test/test_env.json --show-flutter-logs)
+# URL del API: en modo dart-define viene de env/<flavor>.json; en modo dotenv,
+# del .env empaquetado como asset (no hace falta pasar nada).
+env_file="env/$flavor.json"
+env_args=()
+if [[ -f "$env_file" ]]; then
+  env_args=(--dart-define-from-file="$env_file")
+elif [[ -f env/example.json ]] \
+  || grep -qs "String.fromEnvironment('BASE_URL')" lib/flavors/config/flavor_config.dart; then
+  echo "Falta $env_file (el proyecto usa --dart-define-from-file; pídelo, no lo crees desde env/example.json)."
+  exit 3
+fi
+
+args=(test --flavor "$flavor_id" ${env_args[@]+"${env_args[@]}"} --dart-define-from-file=patrol_test/test_env.json --show-flutter-logs)
 [[ "$target" != "all" ]] && args+=(-t "$target")
 [[ -n "$device" ]] && args+=(-d "$device")
 

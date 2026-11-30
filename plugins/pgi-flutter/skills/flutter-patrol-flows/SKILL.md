@@ -19,6 +19,7 @@ Read the **Test variables** table in the project's `CLAUDE.md`. If it is missing
 | flows | `patrol_test/flows/<flow>_test.dart` | one file per flow |
 | main flow | Home → Alcancía (Wallet) → Detalles de inversión | Finsof-like projects: Home → Portafolio → Detalles de inversión |
 | credentials | `patrol_test/test_env.json` (gitignored) | `TEST_EMAIL`, `TEST_PASSWORD` |
+| API base URL | `env/<flavor>.json` (gitignored, `BASE_URL`) | dart-define projects. In dotenv projects (FinsofApp) the URL comes from the bundled `.env` and there is no `env/` folder |
 | default flavor | `<project>Dev` | `<project>Qa` only when the user asks |
 | session lost / rejected screens | `LoginEmailPage` + "La sesión ha expirado…" / `RejectedAccountPage` | what the auth interceptor shows on 403 / 401 |
 
@@ -62,9 +63,20 @@ Always run through the skill's script, from the Flutter project root:
 
 It resolves the flavor id from `lib/main_<project>_<flavor>.dart`, runs `patrol test --show-flutter-logs` (without it the `[FLOW]` lines are not printed), prints only the report lines and the log path, and **stops Patrol when the summary appears or at the timeout** — on iOS, Patrol can hang after a failed test. Exit: 0 green, 1 failures, 2 timeout, 3 usage error.
 
+It passes up to two files with `--dart-define-from-file` (patrol_cli accepts several), in this order:
+
+```bash
+patrol test --flavor <project><Flavor> \
+  --dart-define-from-file=env/<flavor>.json \
+  --dart-define-from-file=patrol_test/test_env.json --show-flutter-logs
+```
+
+- `env/<flavor>.json`: the API `BASE_URL`, only in dart-define projects. If the project uses dart-define (`env/example.json` exists or `flavor_config.dart` reads `String.fromEnvironment('BASE_URL')`) and the file is missing, the script exits with 3. In dotenv projects there is no such file and the script passes only `test_env.json`.
+- `patrol_test/test_env.json`: test credentials, always.
+
 - Run **only the flow being worked on**. The whole suite or `qa` only when asked. Never `prod` — the script and the harness refuse it.
-- Before running, check: `patrol_test/test_env.json` exists (if not, ask the user to create it from `test_env.example.json`; **never write credentials yourself**), and a device is available (`xcrun simctl list devices booted`, `adb devices`).
-- If there is no device or no credentials, leave the test written and report it as **pendiente de correr**.
+- Before running, check: `patrol_test/test_env.json` exists (if not, ask the user to create it from `test_env.example.json`; **never write credentials yourself**), `env/<flavor>.json` exists in dart-define projects (if not, ask the user for it; never create it from `env/example.json`), and a device is available (`xcrun simctl list devices booted`, `adb devices`).
+- If there is no device, no credentials or no env file, leave the test written and report it as **pendiente de correr**.
 - `patrol` lives in `~/.pub-cache/bin`; install with `dart pub global activate patrol_cli` if missing. Android needs `ANDROID_HOME` and `adb` in `PATH`.
 
 ### Report
