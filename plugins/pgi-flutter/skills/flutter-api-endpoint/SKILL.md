@@ -330,14 +330,26 @@ class MockInterceptor extends Interceptor {
 }
 ```
 
-Register it where `ApiClient` adds its interceptors, **only in the dev flavor and only when `.env` has `USE_MOCKS=true`**:
+Register it where `ApiClient` adds its interceptors, **only in the dev flavor and only when `USE_MOCKS` is true**. How `USE_MOCKS` is read depends on how the project gets its config (same detection as `flutter-build-release`):
+
+**dart-define** (`env/<flavor>.json` exists, or `flavor_config.dart` reads `String.fromEnvironment('BASE_URL')`, e.g. UNITED) — compile-time constant, turned on with `--dart-define=USE_MOCKS=true` on the run command, or with `"USE_MOCKS": "true"` in the dev's local `env/dev.json` (never in `env/qa.json` / `env/prod.json`):
 
 ```dart
-if (FlavorConfig.instance.flavor == Flavor.unitedDev && dotenv.env['USE_MOCKS'] == 'true') {
+const useMocks = bool.fromEnvironment('USE_MOCKS');
+
+if (useMocks && FlavorConfig.instance.flavor == Flavor.unitedDev) {
   dio.interceptors.add(MockInterceptor({
     'client/investment/simulator/levels': investmentSimulatorLevelsMock,
     'client/investment/simulator': investmentSimulatorSimulationMock,
   }));
+}
+```
+
+**dotenv** (`.env` under `assets:` in `pubspec.yaml`, e.g. FinsofApp) — `USE_MOCKS=true` in `.env`:
+
+```dart
+if (FlavorConfig.instance.flavor == Flavor.finsofDev && dotenv.env['USE_MOCKS'] == 'true') {
+  dio.interceptors.add(MockInterceptor({ /* same routes */ }));
 }
 ```
 
@@ -358,7 +370,8 @@ Rules: one mocks file per feature; the mock JSON is the contract agreed with bac
 | Mocks active in QA/Prod | Dev flavor + `USE_MOCKS=true` only | A mocked route in a release build is a silent fake |
 | Hand-edit `dto_*.g.dart` | Change the DTO, rerun build_runner | Generated files are overwritten |
 | Non-nullable fields for values the backend may omit | Nullable in the DTO, default in `toModel()` | Prevents `type 'Null' is not a subtype` crashes |
-| `'/client/...'` or full `https://...` URLs | `'client/...'` relative path | Base URL comes from the flavor's `.env` |
+| `'/client/...'` or full `https://...` URLs | `'client/...'` relative path | `ApiClient` already has the flavor's base URL (`env/<flavor>.json` or `.env`, depending on the project) |
+| dart-define project: `dotenv.env['USE_MOCKS']` or `String.fromEnvironment` without `const` | `const bool.fromEnvironment('USE_MOCKS')` | There is no `.env` at runtime, and `fromEnvironment` only reads the defines when it is `const` |
 
 ## Finish
 
