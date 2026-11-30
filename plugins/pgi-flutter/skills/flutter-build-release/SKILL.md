@@ -34,19 +34,38 @@ Respect the SDK pin: these repos pin a Flutter version via `.fvmrc`. Use plain `
 
 Do not ask about anything already stated in the request.
 
+## Env mechanism (detect before building)
+
+PGI projects give each flavor its API base URL in one of two ways. Detect which one the project uses; don't assume:
+
+```bash
+ls env/*.json 2>/dev/null                                              # dart-define
+grep -n "String.fromEnvironment('BASE_URL')" lib/flavors/config/flavor_config.dart
+grep -nE '^\s*-\s*\.env\s*$' pubspec.yaml                             # dotenv
+```
+
+- **dart-define** (e.g. UNITED): `env/<flavor>.json` exists, or `flavor_config.dart` reads `String.fromEnvironment('BASE_URL')`. The URL is compiled in, so every build passes `--dart-define-from-file=env/<flavor>.json`. The files are gitignored (template `env/example.json`).
+- **dotenv** (e.g. FinsofApp): `.env` is listed under `assets:` in `pubspec.yaml` and read with `flutter_dotenv`. The build needs no extra flag; `.env` ships inside the app.
+
+If both signals appear, dart-define wins (the project is mid-migration): tell the user.
+
+**dart-define preflight:** before building, check that `env/<flavor>.json` exists. If it is missing, **stop and ask the user for it**. Never create it, copy `env/example.json` into it, or make up a URL: a build with a wrong or missing `BASE_URL` installs fine and fails at startup.
+
 ## Build commands
 
 ```bash
 # APK
 flutter build apk -t lib/main_<project>_<flavor>.dart --flavor <project><Flavor> \
+  [--dart-define-from-file=env/<flavor>.json] \
   [--build-name=<X.Y.Z> --build-number=<N>]
 
 # IPA
 flutter build ipa -t lib/main_<project>_<flavor>.dart --flavor <project><Flavor> \
+  [--dart-define-from-file=env/<flavor>.json] \
   --build-name=<X.Y.Z> --build-number=<N>
 ```
 
-Always pass `--build-name` / `--build-number` explicitly on the IPA so the artifact carries the intended version regardless of what is currently written in `pubspec.yaml`. When building both artifacts in one request, use the **same** version for both.
+`--dart-define-from-file` is required in dart-define mode and left out in dotenv mode. Always pass `--build-name` / `--build-number` explicitly on the IPA so the artifact carries the intended version regardless of what is currently written in `pubspec.yaml`. When building both artifacts in one request, use the **same** version for both.
 
 ## iOS build-number handling
 
@@ -84,6 +103,14 @@ Then build with the resulting `--build-name` / `--build-number`.
 
 - APK: `build/app/outputs/flutter-apk/app-<flavor>-release.apk`
 - IPA: `build/ios/ipa/*.ipa`
+
+In dart-define mode you can optionally confirm the APK doesn't bundle a leftover `.env` (the output must be empty):
+
+```bash
+unzip -l "$APK" | grep -i '\.env'
+```
+
+If it lists a file, `.env` is still under `assets:` in `pubspec.yaml`: report it, since that file can carry URLs or keys into the release.
 
 After building, tell the user the artifact path(s) and the exact version/build used. If a build fails, surface the error and note that the build number was **not** persisted (so re-running will retry the same number).
 
@@ -134,17 +161,29 @@ Use `--drive-project <NAME>` if the Drive folder name differs from the uppercase
 
 ## Example runs
 
+UNITED uses dart-define. In a dotenv project (FinsofApp) the commands are the same without `--dart-define-from-file`.
+
 **"genera el ipa de qa"** → version/build unspecified, IPA only, upload by default:
-1. `bump_build_number.py --bump` → say `1.4.2+38`.
-2. `flutter build ipa -t lib/main_united_qa.dart --flavor unitedQa --build-name=1.4.2 --build-number=38`
-3. On success: `bump_build_number.py --set-version 1.4.2 --set-build 38 --write`.
-4. Upload: `upload_to_drive.py --file "$IPA" --env qa --system ios --project united` → `gdrive:Apps/UNITED/QA/iOS/`.
+1. Check `env/qa.json` exists (ask for it if not).
+2. `bump_build_number.py --bump` → say `1.4.2+38`.
+3. `flutter build ipa -t lib/main_united_qa.dart --flavor unitedQa --dart-define-from-file=env/qa.json --build-name=1.4.2 --build-number=38`
+4. On success: `bump_build_number.py --set-version 1.4.2 --set-build 38 --write`.
+5. Upload: `upload_to_drive.py --file "$IPA" --env qa --system ios --project united` → `gdrive:Apps/UNITED/QA/iOS/`.
 
 **"saca apk e ipa de prod, versión 2.0.0 build 5"** → both artifacts, explicit version, upload both:
-1. `bump_build_number.py --set-version 2.0.0 --set-build 5 --write`
-2. `flutter build apk -t lib/main_united_prod.dart --flavor unitedProd --build-name=2.0.0 --build-number=5`
-3. `flutter build ipa -t lib/main_united_prod.dart --flavor unitedProd --build-name=2.0.0 --build-number=5`
-4. Upload APK → `gdrive:Apps/UNITED/Prod/UNITED Android/`; upload IPA → `gdrive:Apps/UNITED/Prod/UNITED iOS/`.
+1. Check `env/prod.json` exists.
+2. `bump_build_number.py --set-version 2.0.0 --set-build 5 --write`
+3. `flutter build apk -t lib/main_united_prod.dart --flavor unitedProd --dart-define-from-file=env/prod.json --build-name=2.0.0 --build-number=5`
+4. `flutter build ipa -t lib/main_united_prod.dart --flavor unitedProd --dart-define-from-file=env/prod.json --build-name=2.0.0 --build-number=5`
+5. Upload APK → `gdrive:Apps/UNITED/Prod/UNITED Android/`; upload IPA → `gdrive:Apps/UNITED/Prod/UNITED iOS/`.
 
 **"solo el apk de dev, sin subir"** → APK only, no increment, no upload:
-1. `flutter build apk -t lib/main_united_dev.dart --flavor unitedDev`
+1. `flutter build apk -t lib/main_united_dev.dart --flavor unitedDev --dart-define-from-file=env/dev.json`
+
+## Common mistakes
+
+| Mistake | Result |
+|---|---|
+| Forgetting the env file (`--dart-define-from-file=env/<flavor>.json`) in dart-define mode | The app closes at startup with "Falta BASE_URL…" |
+| Passing another flavor's env file (`env/prod.json` on a QA build) | The QA app talks to the prod API and nothing fails visibly |
+| Creating `env/<flavor>.json` from `env/example.json` to unblock the build | The app points at the placeholder URL. Ask the user for the real file instead |
